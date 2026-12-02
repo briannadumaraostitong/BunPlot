@@ -3,6 +3,18 @@
 import { createClient } from '@/lib/supabase/server'
 import { revalidatePath } from 'next/cache'
 import { LAYER_COLORS } from '@/lib/theme.config'
+import { z } from 'zod'
+import {
+  finite,
+  hexColor,
+  id as idSchema,
+  LIMITS,
+  name as nameSchema,
+  parse,
+  relationshipType as relationshipTypeSchema,
+  text,
+  trimmedText,
+} from '@/lib/validation'
 import type {
   Character,
   CharacterRelationship,
@@ -12,6 +24,33 @@ import type {
 } from '@/types/database'
 
 // ── Characters ──────────────────────────────────────────────
+
+const characterName = nameSchema('Character name')
+const familyTreeName = nameSchema('Family tree name')
+
+// Description and notes are plain text (the panel's text areas), kept
+// exactly as written.
+const characterUpdate = z.strictObject({
+  name: characterName.optional(),
+  role: trimmedText('Role', LIMITS.role).nullable().optional(),
+  color: hexColor.optional(),
+  description: text('Description', LIMITS.html).nullable().optional(),
+  notes: text('Notes', LIMITS.html).nullable().optional(),
+})
+
+// Project, the two characters, the type, and the optional label.
+const relationshipCreate = z.tuple([
+  idSchema,
+  idSchema,
+  idSchema,
+  relationshipTypeSchema,
+  trimmedText('Label', LIMITS.relationshipLabel).nullable().optional(),
+])
+
+// A family tree member's place on the canvas.
+const coordinate = finite
+  .min(-LIMITS.coordinate, "That position is off the canvas.")
+  .max(LIMITS.coordinate, "That position is off the canvas.")
 
 export async function getCharacters(projectId: string): Promise<{ error: string } | Character[]> {
   const supabase = await createClient()
@@ -26,6 +65,10 @@ export async function getCharacters(projectId: string): Promise<{ error: string 
 }
 
 export async function createCharacter(projectId: string, name: string) {
+  const parsed = parse(z.tuple([idSchema, characterName]), [projectId, name])
+  if ('error' in parsed) return parsed
+  ;[projectId, name] = parsed.data
+
   const supabase = await createClient()
 
   const { count } = await supabase
@@ -57,6 +100,10 @@ export async function updateCharacter(
     notes: string | null
   }>
 ) {
+  const parsed = parse(z.tuple([idSchema, idSchema, characterUpdate]), [id, projectId, updates])
+  if ('error' in parsed) return parsed
+  ;[id, projectId, updates] = parsed.data
+
   const supabase = await createClient()
   const { error } = await supabase.from('characters').update(updates as never).eq('id', id)
   if (error) return { error: error.message }
@@ -68,6 +115,10 @@ export async function deleteCharacter(
   id: string,
   projectId: string
 ): Promise<{ error: string } | { success: true }> {
+  const parsed = parse(z.tuple([idSchema, idSchema]), [id, projectId])
+  if ('error' in parsed) return parsed
+  ;[id, projectId] = parsed.data
+
   const supabase = await createClient()
 
   const [{ count: asSource }, { count: asTarget }] = await Promise.all([
@@ -117,6 +168,16 @@ export async function createRelationship(
     return { error: 'A character cannot have a relationship with themselves.' }
   }
 
+  const parsed = parse(relationshipCreate, [
+    projectId,
+    sourceCharacterId,
+    targetCharacterId,
+    relationshipType,
+    relationshipLabel,
+  ])
+  if ('error' in parsed) return parsed
+  ;[projectId, sourceCharacterId, targetCharacterId, relationshipType, relationshipLabel] = parsed.data
+
   const supabase = await createClient()
   const { data, error } = await supabase
     .from('character_relationships')
@@ -136,6 +197,10 @@ export async function createRelationship(
 }
 
 export async function deleteRelationship(id: string, projectId: string) {
+  const parsed = parse(z.tuple([idSchema, idSchema]), [id, projectId])
+  if ('error' in parsed) return parsed
+  ;[id, projectId] = parsed.data
+
   const supabase = await createClient()
   const { error } = await supabase.from('character_relationships').delete().eq('id', id)
   if (error) return { error: error.message }
@@ -171,6 +236,10 @@ export async function getFamilyTrees(projectId: string): Promise<{ error: string
 }
 
 export async function createFamilyTree(projectId: string, name: string) {
+  const parsed = parse(z.tuple([idSchema, familyTreeName]), [projectId, name])
+  if ('error' in parsed) return parsed
+  ;[projectId, name] = parsed.data
+
   const supabase = await createClient()
 
   const { data: existing } = await supabase
@@ -195,6 +264,10 @@ export async function createFamilyTree(projectId: string, name: string) {
 }
 
 export async function renameFamilyTree(id: string, projectId: string, name: string) {
+  const parsed = parse(z.tuple([idSchema, idSchema, familyTreeName]), [id, projectId, name])
+  if ('error' in parsed) return parsed
+  ;[id, projectId, name] = parsed.data
+
   const supabase = await createClient()
   const { error } = await supabase.from('family_trees').update({ name } as never).eq('id', id)
   if (error) return { error: error.message }
@@ -203,6 +276,10 @@ export async function renameFamilyTree(id: string, projectId: string, name: stri
 }
 
 export async function deleteFamilyTree(id: string, projectId: string) {
+  const parsed = parse(z.tuple([idSchema, idSchema]), [id, projectId])
+  if ('error' in parsed) return parsed
+  ;[id, projectId] = parsed.data
+
   const supabase = await createClient()
   const { error } = await supabase.from('family_trees').delete().eq('id', id)
   if (error) return { error: error.message }
@@ -231,6 +308,10 @@ export async function saveFamilyTreeMemberPosition(
   x: number,
   y: number
 ) {
+  const parsed = parse(z.tuple([idSchema, idSchema, coordinate, coordinate]), [treeId, characterId, x, y])
+  if ('error' in parsed) return parsed
+  ;[treeId, characterId, x, y] = parsed.data
+
   const supabase = await createClient()
   const { error } = await supabase
     .from('family_tree_members')
@@ -243,6 +324,10 @@ export async function saveFamilyTreeMemberPosition(
 }
 
 export async function removeFamilyTreeMember(treeId: string, characterId: string) {
+  const parsed = parse(z.tuple([idSchema, idSchema]), [treeId, characterId])
+  if ('error' in parsed) return parsed
+  ;[treeId, characterId] = parsed.data
+
   const supabase = await createClient()
   const { error } = await supabase
     .from('family_tree_members')
@@ -293,6 +378,10 @@ export async function getCharactersForEvent(eventId: string): Promise<{ error: s
 }
 
 export async function linkEventToCharacter(eventId: string, characterId: string, projectId: string) {
+  const parsed = parse(z.tuple([idSchema, idSchema, idSchema]), [eventId, characterId, projectId])
+  if ('error' in parsed) return parsed
+  ;[eventId, characterId, projectId] = parsed.data
+
   const supabase = await createClient()
   const { error } = await supabase
     .from('event_characters')
@@ -304,6 +393,10 @@ export async function linkEventToCharacter(eventId: string, characterId: string,
 }
 
 export async function unlinkEventFromCharacter(eventId: string, characterId: string, projectId: string) {
+  const parsed = parse(z.tuple([idSchema, idSchema, idSchema]), [eventId, characterId, projectId])
+  if ('error' in parsed) return parsed
+  ;[eventId, characterId, projectId] = parsed.data
+
   const supabase = await createClient()
   const { error } = await supabase
     .from('event_characters')

@@ -15,6 +15,8 @@ import { renderStoryBibleToDocx } from '@/lib/export/storyBibleToDocx'
 import { renderStoryBibleToPdf } from '@/lib/export/storyBibleToPdf'
 import { DOWNLOAD_CONCURRENCY, forEachWithConcurrency } from '@/lib/export/concurrency'
 import { EXPORTS_BUCKET, isExportPath, storeExport } from '@/lib/storage/exports'
+import { z } from 'zod'
+import { id as idSchema, idList, parse } from '@/lib/validation'
 import type {
   Chapter,
   Character,
@@ -42,6 +44,16 @@ export interface ExportFile {
 }
 
 export type ExportOutlinesResult = ExportFile | { error: string }
+
+const exportFormat = z.enum(['docx', 'pdf'], 'Choose PDF or Word.')
+
+const manuscriptOptions = z.strictObject({
+  style: z.enum(['standard', 'book'], 'Choose a style.'),
+  pageSize: z.enum(['a4', '6x9'], 'Choose a page size.'),
+  includeCover: z.boolean(),
+})
+
+const storyBibleSections = z.array(z.enum(STORY_BIBLE_SECTIONS, 'Choose what to include.')).max(STORY_BIBLE_SECTIONS.length)
 
 const COVER_NOTICE = "Couldn't include the cover image, so the book starts at its title page."
 
@@ -165,6 +177,14 @@ export async function exportOutlines(
   format: 'docx' | 'pdf',
   options: ManuscriptOptions = DEFAULT_MANUSCRIPT_OPTIONS
 ): Promise<ExportOutlinesResult> {
+  const parsed = parse(z.tuple([idSchema, idList, exportFormat, manuscriptOptions]), [
+    projectId,
+    outlineIds,
+    format,
+    options,
+  ])
+  if ('error' in parsed) return parsed
+  ;[projectId, outlineIds, format, options] = parsed.data
   if (outlineIds.length === 0) return { error: 'No documents selected' }
 
   const supabase = await createClient()
@@ -218,6 +238,10 @@ export async function exportStoryBible(
   sections: StoryBibleSection[],
   format: 'docx' | 'pdf'
 ): Promise<ExportOutlinesResult> {
+  const parsed = parse(z.tuple([idSchema, storyBibleSections, exportFormat]), [projectId, sections, format])
+  if ('error' in parsed) return parsed
+  ;[projectId, sections, format] = parsed.data
+
   const selected = new Set(sections.filter((s) => STORY_BIBLE_SECTIONS.includes(s)))
   if (selected.size === 0) return { error: 'No sections selected' }
 
@@ -324,6 +348,9 @@ export async function exportStoryBible(
 // Deletes an export's stored copy once the browser has it (fetchExport).
 // Only ever one of this project's exports.
 export async function discardExport(projectId: string, path: string) {
+  const parsed = parse(z.tuple([idSchema, z.string('Not an export')]), [projectId, path])
+  if ('error' in parsed) return parsed
+  ;[projectId, path] = parsed.data
   if (!isExportPath(projectId, path)) return { error: 'Not an export' }
   const supabase = await createClient()
   const { error } = await supabase.storage.from(EXPORTS_BUCKET).remove([path])
@@ -363,6 +390,9 @@ export type StoryboardResult =
 // back through this action would hit Vercel's 4.5 MB response cap on any
 // storyboard with more than a handful of panels.
 export async function getStoryboardPanels(projectId: string, chapterIds: string[]): Promise<StoryboardResult> {
+  const parsed = parse(z.tuple([idSchema, idList]), [projectId, chapterIds])
+  if ('error' in parsed) return parsed
+  ;[projectId, chapterIds] = parsed.data
   if (chapterIds.length === 0) return { error: 'No chapters selected' }
 
   const supabase = await createClient()

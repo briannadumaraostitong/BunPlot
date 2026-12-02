@@ -4,7 +4,31 @@ import { createClient } from '@/lib/supabase/server'
 import { revalidatePath } from 'next/cache'
 import { LAYER_COLORS } from '@/lib/theme.config'
 import { listFilesRecursive, removeInBatches } from '@/lib/storage/attachments'
+import { z } from 'zod'
+import {
+  checkImagePath,
+  hexColor,
+  id as idSchema,
+  imagePath,
+  LIMITS,
+  name as nameSchema,
+  parse,
+  placeType,
+  tiptapDoc,
+} from '@/lib/validation'
 import type { Place, PlaceType } from '@/types/database'
+
+const placeName = nameSchema('Place name')
+
+const placeUpdate = z.strictObject({
+  name: placeName.optional(),
+  type: placeType.optional(),
+  color: hexColor.optional(),
+  description: tiptapDoc('The description', LIMITS.placeDocBytes).optional(),
+  notes: tiptapDoc('The notes', LIMITS.placeDocBytes).optional(),
+  // The path's shape is checked in updatePlace, against this place's folder.
+  image_url: z.string().nullable().optional(),
+})
 
 // Cover images live in the private 'attachments' bucket (same bucket Outline
 // uses for embedded body images), so reads need a signed URL. Recomputed on
@@ -47,6 +71,10 @@ export async function getPlaces(projectId: string): Promise<{ error: string } | 
 }
 
 export async function createPlace(projectId: string, name: string) {
+  const parsed = parse(z.tuple([idSchema, placeName]), [projectId, name])
+  if ('error' in parsed) return parsed
+  ;[projectId, name] = parsed.data
+
   const supabase = await createClient()
 
   const { count } = await supabase
@@ -79,7 +107,23 @@ export async function updatePlace(
     image_url: string | null
   }>
 ) {
+  const parsed = parse(z.tuple([idSchema, idSchema, placeUpdate]), [id, projectId, updates])
+  if ('error' in parsed) return parsed
+  ;[id, projectId, updates] = parsed.data
+
   const supabase = await createClient()
+
+  // A new cover is one the upload handler made in this place's folder; the
+  // stored path, resent unchanged, is accepted whatever its shape.
+  const cover = updates.image_url
+  if (cover) {
+    const problem = await checkImagePath(cover, imagePath('places', projectId, id), async () => {
+      const { data } = await supabase.from('places').select('image_url').eq('id', id).maybeSingle()
+      return (data as { image_url: string | null } | null)?.image_url
+    })
+    if (problem) return problem
+  }
+
   const { error } = await supabase.from('places').update(updates as never).eq('id', id)
   if (error) return { error: error.message }
   revalidatePath(`/projects/${projectId}`)
@@ -122,6 +166,10 @@ async function removePlaceFiles(
 }
 
 export async function deletePlace(id: string, projectId: string) {
+  const parsed = parse(z.tuple([idSchema, idSchema]), [id, projectId])
+  if ('error' in parsed) return parsed
+  ;[id, projectId] = parsed.data
+
   const supabase = await createClient()
   // project_id from the row actually deleted, as in deleteChapter: the
   // cleanup can't be pointed at the wrong folder, and nothing is touched if
@@ -185,6 +233,10 @@ export async function getPlacesForEvent(eventId: string): Promise<{ error: strin
 }
 
 export async function linkEventToPlace(eventId: string, placeId: string, projectId: string) {
+  const parsed = parse(z.tuple([idSchema, idSchema, idSchema]), [eventId, placeId, projectId])
+  if ('error' in parsed) return parsed
+  ;[eventId, placeId, projectId] = parsed.data
+
   const supabase = await createClient()
   const { error } = await supabase
     .from('event_places')
@@ -196,6 +248,10 @@ export async function linkEventToPlace(eventId: string, placeId: string, project
 }
 
 export async function unlinkEventFromPlace(eventId: string, placeId: string, projectId: string) {
+  const parsed = parse(z.tuple([idSchema, idSchema, idSchema]), [eventId, placeId, projectId])
+  if ('error' in parsed) return parsed
+  ;[eventId, placeId, projectId] = parsed.data
+
   const supabase = await createClient()
   const { error } = await supabase
     .from('event_places')

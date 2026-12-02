@@ -14,6 +14,7 @@ import { ThemeFrame, ThemeFrameSlot } from '@/components/hud/ThemeFrame'
 import { PhoneSheet, blurFocused } from '@/components/ui/phone-sheet'
 import { usePhoneSurface } from '@/hooks/usePhoneSurface'
 import type { Character, CharacterRelationship } from '@/types/database'
+import { LIMITS } from '@/lib/validation'
 
 interface CharacterDetailPanelProps {
   character: Character | null
@@ -272,6 +273,7 @@ function CharacterDetailContent({
           <div className="min-w-0 flex-1">
             <input
               value={name}
+              maxLength={LIMITS.name}
               onChange={(e) => setName(e.target.value)}
               onBlur={() => name.trim() && name !== character.name && saveField({ name: name.trim() })}
               className={cn(EDITABLE_TEXT_CLASS, 'w-full -mx-1.5 px-1.5 text-sm font-semibold bg-transparent outline-none border-b border-transparent focus:border-border pb-0.5')}
@@ -295,6 +297,7 @@ function CharacterDetailContent({
         <Field label="Role">
           <input
             value={role}
+            maxLength={LIMITS.role}
             onChange={(e) => setRole(e.target.value)}
             onBlur={() => role !== (character.role ?? '') && saveField({ role: role.trim() || null })}
             placeholder="e.g. protagonist, antagonist"
@@ -305,6 +308,7 @@ function CharacterDetailContent({
         <Field label="Description">
           <Textarea
             value={description}
+            maxLength={LIMITS.html}
             onChange={(e) => setDescription(e.target.value)}
             onBlur={() =>
               description !== (character.description ?? '') &&
@@ -318,6 +322,7 @@ function CharacterDetailContent({
         <Field label="Notes">
           <Textarea
             value={notes}
+            maxLength={LIMITS.html}
             onChange={(e) => setNotes(e.target.value)}
             onBlur={() => notes !== (character.notes ?? '') && saveField({ notes: notes.trim() || null })}
             placeholder="Private notes, backstory, ideas..."

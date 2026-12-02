@@ -14,6 +14,7 @@ import {
 import { RenameHint } from '@/components/ui/rename-hint'
 import { RenameButton } from '@/components/ui/rename-button'
 import type { FamilyTree } from '@/types/database'
+import { LIMITS } from '@/lib/validation'
 
 interface FamilyTreeTabBarProps {
   trees: FamilyTree[]
@@ -152,6 +153,7 @@ function FamilyTreeTab({
           ref={inputRef}
           autoFocus
           value={name}
+          maxLength={LIMITS.name}
           onChange={(e) => setName(e.target.value)}
           onKeyDown={handleKeyDown}
           onBlur={commitRename}

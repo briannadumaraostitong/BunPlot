@@ -21,6 +21,7 @@ import {
 import { createRelationship } from '@/actions/characters'
 import { settle } from '@/lib/notify'
 import type { Character, CharacterRelationship, RelationshipType } from '@/types/database'
+import { LIMITS } from '@/lib/validation'
 
 const RELATIONSHIP_TYPES: { value: RelationshipType; label: string; symmetric: boolean }[] = [
   { value: 'parent', label: 'Parent', symmetric: false },
@@ -92,7 +93,9 @@ export function RelationshipModal({
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Connect characters</DialogTitle>
-          <DialogDescription>
+          {/* wrap-anywhere: a long name with no spaces wraps instead of
+              widening the dialog past the screen. */}
+          <DialogDescription className="wrap-anywhere">
             {source && target ? `${source.name} → ${target.name}` : 'Choose a relationship type'}
           </DialogDescription>
         </DialogHeader>
@@ -115,7 +118,7 @@ export function RelationshipModal({
               </SelectContent>
             </Select>
             {directionHint && (
-              <p className="text-[11px] text-muted-foreground">{directionHint}</p>
+              <p className="text-[11px] text-muted-foreground wrap-anywhere">{directionHint}</p>
             )}
           </div>
 
@@ -125,6 +128,7 @@ export function RelationshipModal({
             </label>
             <Input
               value={label}
+              maxLength={LIMITS.relationshipLabel}
               onChange={(e) => setLabel(e.target.value)}
               placeholder="e.g. estranged father, childhood rival"
               className="h-8 md:text-xs bg-background"

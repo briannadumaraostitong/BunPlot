@@ -2,7 +2,29 @@
 
 import { createClient } from '@/lib/supabase/server'
 import { revalidatePath } from 'next/cache'
+import { z } from 'zod'
+import { checkImagePath, finite, id as idSchema, idList, imagePath, invalid, LIMITS, parse, text } from '@/lib/validation'
 import type { Panel } from '@/types/database'
+
+// A caption is kept exactly as written.
+const captionSchema = text('Caption', LIMITS.caption)
+
+const panelUpdate = z.strictObject({
+  caption: captionSchema.nullable().optional(),
+  position: finite.optional(),
+  // The path's shape is checked in updatePanel, against this panel's folder.
+  image_url: z.string().nullable().optional(),
+})
+
+// A stored panel image path, as signPanelImage receives it from a realtime
+// row. Looser than imagePath: older panels can hold paths from before random
+// file names, and those must still load. Signing uses the visitor's own
+// client, so Storage's policies still decide what can be signed.
+const storedPanelPath = z
+  .string()
+  .max(1024)
+  .startsWith('panels/')
+  .refine((path) => !path.split('/').includes('..'))
 
 // Cover images live in the private 'attachments' bucket, same as Places —
 // see PlaceWithCover in actions/places.ts. Recomputed on every
@@ -61,6 +83,10 @@ export async function createPanel(
   position: number,
   caption?: string
 ): Promise<{ error: string } | PanelWithCover> {
+  const parsed = parse(z.tuple([idSchema, idSchema, finite, captionSchema.optional()]), [projectId, chapterId, position, caption])
+  if ('error' in parsed) return parsed
+  ;[projectId, chapterId, position, caption] = parsed.data
+
   const supabase = await createClient()
   const { data, error } = await supabase
     .from('panels')
@@ -82,6 +108,9 @@ export async function createPanel(
 // getPanelsForChapter would re-sign every panel in the chapter, changing every
 // <img src> and forcing the whole grid to re-download.
 export async function signPanelImage(path: string): Promise<string | null> {
+  // No image for a path that isn't a panel's, as when signing fails.
+  if ('error' in parse(storedPanelPath, path)) return null
+
   const supabase = await createClient()
   const { data } = await supabase.storage
     .from('attachments')
@@ -98,7 +127,24 @@ export async function updatePanel(
     image_url: string | null
   }>
 ): Promise<ActionResult> {
+  const parsed = parse(z.tuple([idSchema, idSchema, panelUpdate]), [id, projectId, updates])
+  if ('error' in parsed) return parsed
+  ;[id, projectId, updates] = parsed.data
+
   const supabase = await createClient()
+
+  // A new image is one the upload or sketch handler made in this panel's
+  // folder, which is under its chapter; the stored path, resent unchanged,
+  // is accepted whatever its shape. Read only when an image is being saved.
+  const image = updates.image_url
+  if (image) {
+    const { data } = await supabase.from('panels').select('chapter_id, image_url').eq('id', id).maybeSingle()
+    const panel = data as { chapter_id: string; image_url: string | null } | null
+    if (!panel) return invalid("That item couldn't be found.")
+    const problem = await checkImagePath(image, imagePath('panels', projectId, panel.chapter_id, id), async () => panel.image_url)
+    if (problem) return problem
+  }
+
   const { error } = await supabase.from('panels').update(updates as never).eq('id', id)
   if (error) return { error: error.message }
   revalidatePath(`/projects/${projectId}`)
@@ -106,6 +152,10 @@ export async function updatePanel(
 }
 
 export async function deletePanel(id: string, projectId: string): Promise<ActionResult> {
+  const parsed = parse(z.tuple([idSchema, idSchema]), [id, projectId])
+  if ('error' in parsed) return parsed
+  ;[id, projectId] = parsed.data
+
   const supabase = await createClient()
 
   const { data } = await supabase
@@ -129,6 +179,10 @@ export async function deletePanel(id: string, projectId: string): Promise<Action
 }
 
 export async function reorderPanels(projectId: string, orderedIds: string[]): Promise<ActionResult> {
+  const parsed = parse(z.tuple([idSchema, idList]), [projectId, orderedIds])
+  if ('error' in parsed) return parsed
+  ;[projectId, orderedIds] = parsed.data
+
   const supabase = await createClient()
   const results = await Promise.all(
     orderedIds.map((id, index) =>

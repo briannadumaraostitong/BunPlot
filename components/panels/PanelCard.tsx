@@ -9,6 +9,7 @@ import { cn } from '@/lib/utils'
 import { EDITABLE_TEXT_CLASS } from '@/lib/editableText'
 import { ACCEPTED_IMAGE_ACCEPT, checkImageUpload, imageFileName } from '@/lib/imageTypes'
 import type { PanelWithCover, ActionResult } from '@/actions/panels'
+import { LIMITS } from '@/lib/validation'
 
 // Matches SketchModal's own TTL. COVER_SIGNED_URL_TTL can't be imported from
 // actions/panels.ts — a 'use server' file may only export async functions.
@@ -188,6 +189,7 @@ export function PanelCard({
 
       <input
         value={caption}
+        maxLength={LIMITS.caption}
         onChange={(e) => setCaption(e.target.value)}
         onBlur={handleCaptionBlur}
         placeholder="Add a caption..."

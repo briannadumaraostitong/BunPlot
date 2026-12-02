@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import type { SearchResult } from '@/types/database'
+import { LIMITS } from '@/lib/validation'
 
 const MIN_QUERY_LENGTH = 2
 const DEBOUNCE_MS = 300
@@ -26,7 +27,10 @@ export function useSearch(query: string, projectId: string | null) {
   // instead of staying on the old error.
   const [attempt, setAttempt] = useState(0)
 
-  const trimmed = query.trim()
+  // Cut at the limit: the inputs stop there too, so this only catches a
+  // query set some other way (a ?q= in the address). The search function
+  // in the database holds the same limit.
+  const trimmed = query.trim().slice(0, LIMITS.search)
   const active = trimmed.length >= MIN_QUERY_LENGTH
   const key = JSON.stringify([projectId, trimmed, attempt])
 

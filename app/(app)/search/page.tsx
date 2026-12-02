@@ -13,6 +13,7 @@ import { useSearch } from '@/hooks/useSearch'
 import { resultHref } from '@/lib/searchHref'
 import type { SearchResult } from '@/types/database'
 
+import { LIMITS } from '@/lib/validation'
 const TYPE_LABEL: Record<SearchResult['entity_type'], string> = {
   character: 'Character',
   event: 'Event',
@@ -43,6 +44,7 @@ export default function SearchPage() {
             <Input
               autoFocus
               value={query}
+              maxLength={LIMITS.search}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search characters, events, places, chapters…"
               className="pl-9"

@@ -14,6 +14,7 @@ import {
 import { createClient } from '@/lib/supabase/client'
 import { resultHref } from '@/lib/searchHref'
 import { useSearch, type SearchStatus } from '@/hooks/useSearch'
+import { LIMITS } from '@/lib/validation'
 import type { SearchResult } from '@/types/database'
 
 export type ProjectRow = { id: string; title: string; archived: boolean }
@@ -197,6 +198,7 @@ export function CommandMenuView({
       <Command label="Search projects, events, characters and places" shouldFilter={false} loop>
         <CommandInput
           value={query}
+          maxLength={LIMITS.search}
           onValueChange={onQueryChange}
           placeholder="Search"
         />
@@ -240,7 +242,7 @@ export function CommandMenuView({
             <p className="px-3 py-2 text-sm text-muted-foreground">Searching…</p>
           )}
           {searching && status === 'empty' && matchedProjects.length === 0 && (
-            <p className="px-3 py-2 text-sm text-muted-foreground">{`No matches for “${trimmed}”.`}</p>
+            <p className="truncate px-3 py-2 text-sm text-muted-foreground">{`No matches for “${trimmed}”.`}</p>
           )}
 
           {searching && (

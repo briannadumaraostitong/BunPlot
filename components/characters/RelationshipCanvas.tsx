@@ -261,13 +261,17 @@ export const RelationshipCanvas = forwardRef<RelationshipCanvasHandle, Relations
                 <div
                   key={rel.id}
                   data-slot="relationship-tag"
-                  className="group absolute z-10 flex items-center gap-1 -translate-x-1/2 -translate-y-1/2 rounded-full border border-border bg-card px-2 py-0.5 text-[10px] text-muted-foreground shadow-sm"
+                  className="group absolute z-10 flex max-w-40 items-center gap-1 -translate-x-1/2 -translate-y-1/2 rounded-full border border-border bg-card px-2 py-0.5 text-[10px] text-muted-foreground shadow-sm"
                   style={{ left: midX, top: midY }}
                 >
-                  <span className="capitalize">{rel.relationship_label || rel.relationship_type}</span>
+                  {/* A long label is cut short here; the whole of it shows on
+                      hover and in the character panel. */}
+                  <span className="min-w-0 truncate capitalize" title={rel.relationship_label || rel.relationship_type}>
+                    {rel.relationship_label || rel.relationship_type}
+                  </span>
                   <button
                     onClick={() => handleDeleteRelationship(rel.id)}
-                    className="relative opacity-100 md:can-hover:opacity-0 md:group-hover:opacity-100 hover:text-destructive transition-opacity after:absolute after:-inset-1.5"
+                    className="relative shrink-0 opacity-100 md:can-hover:opacity-0 md:group-hover:opacity-100 hover:text-destructive transition-opacity after:absolute after:-inset-1.5"
                     title="Remove relationship"
                   >
                     <X className="h-2.5 w-2.5" />

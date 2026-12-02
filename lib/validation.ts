@@ -181,6 +181,9 @@ export const placeType = enumOf<PlaceType>(
 // error's raw text.
 export type Invalid = { error: string; invalid: true }
 
+// A message of this kind made by hand, for a check outside a schema.
+export const invalid = (error: string): Invalid => ({ error, invalid: true })
+
 // The parsed (trimmed) value, or { error, invalid } with the first problem's
 // message, ready for an action to return as it is.
 export function parse<S extends z.ZodType>(schema: S, input: unknown): { data: z.output<S> } | Invalid {

@@ -24,6 +24,7 @@ import { PhoneSheet, blurFocused } from '@/components/ui/phone-sheet'
 import { usePhoneSurface } from '@/hooks/usePhoneSurface'
 import type { Chapter, Event, PlaceType } from '@/types/database'
 import type { PlaceWithCover } from '@/actions/places'
+import { LIMITS } from '@/lib/validation'
 
 interface ConnectedEvent {
   event: Event
@@ -189,6 +190,7 @@ function PlaceDetailContent({
 
         <input
           value={name}
+          maxLength={LIMITS.name}
           onChange={(e) => setName(e.target.value)}
           onBlur={() => name.trim() && name !== place.name && saveField({ name: name.trim() })}
           className={cn(EDITABLE_TEXT_CLASS, 'w-full -mx-1.5 px-1.5 text-sm font-semibold bg-transparent outline-none border-b border-transparent focus:border-border pb-0.5')}
