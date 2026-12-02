@@ -6,6 +6,17 @@ import { revalidatePath } from 'next/cache'
 import { attachmentPathFromSignedUrl, listFilesRecursive, removeInBatches } from '@/lib/storage/attachments'
 import { EXPORTS_BUCKET, EXPORTS_FOLDER } from '@/lib/storage/exports'
 import { forEachWithConcurrency } from '@/lib/export/concurrency'
+import { z } from 'zod'
+import {
+  appMode,
+  checkImagePath,
+  id as idSchema,
+  imagePath,
+  LIMITS,
+  name as nameSchema,
+  parse,
+  text,
+} from '@/lib/validation'
 import type { AppMode, Project } from '@/types/database'
 
 // Cover images live in the private 'attachments' bucket, same as Places and
@@ -38,7 +49,32 @@ interface CreateProjectInput {
   mode?: AppMode
 }
 
+const projectTitle = nameSchema('Project title')
+// Kept as written (the form trims it); empty means none.
+const projectDescription = text('Description', LIMITS.projectDescription)
+
+const projectCreate = z.strictObject({
+  title: projectTitle,
+  description: projectDescription.optional(),
+  mode: appMode.optional(),
+})
+
+const projectUpdate = z.object({
+  id: idSchema,
+  updates: z.strictObject({
+    title: projectTitle.optional(),
+    description: projectDescription.nullable().optional(),
+    mode: appMode.optional(),
+    // The path's shape is checked below, against this project's folder.
+    cover_image_url: z.string().nullable().optional(),
+  }),
+})
+
 export async function createProject(input: CreateProjectInput) {
+  const parsed = parse(projectCreate, input)
+  if ('error' in parsed) return parsed
+  input = parsed.data
+
   const supabase = await createClient()
 
   const { data: { user }, error: authError } = await supabase.auth.getUser()
@@ -92,7 +128,22 @@ export async function updateProject(
   id: string,
   updates: { title?: string; description?: string | null; mode?: AppMode; cover_image_url?: string | null }
 ) {
+  const parsed = parse(projectUpdate, { id, updates })
+  if ('error' in parsed) return parsed
+  ;({ id, updates } = parsed.data)
+
   const supabase = await createClient()
+
+  // A new cover is one the upload handlers made in this project's folder.
+  const cover = updates.cover_image_url
+  if (cover) {
+    const problem = await checkImagePath(cover, imagePath('projects', id), async () => {
+      const { data } = await supabase.from('projects').select('cover_image_url').eq('id', id).maybeSingle()
+      return (data as { cover_image_url: string | null } | null)?.cover_image_url
+    })
+    if (problem) return problem
+  }
+
   const { error } = await supabase
     .from('projects')
     .update(updates as never)
@@ -106,6 +157,10 @@ export async function updateProject(
 }
 
 export async function moveProjectToFolder(id: string, folderId: string | null) {
+  const parsed = parse(z.tuple([idSchema, idSchema.nullable()]), [id, folderId])
+  if ('error' in parsed) return parsed
+  ;[id, folderId] = parsed.data
+
   const supabase = await createClient()
   const { error } = await supabase
     .from('projects')
@@ -326,6 +381,14 @@ export async function duplicateProject(
   title: string,
   mode: 'full' | 'structure'
 ): Promise<{ error: string } | { id: string }> {
+  const parsed = parse(z.tuple([idSchema, projectTitle, z.enum(['full', 'structure'], 'Choose what to copy.')]), [
+    id,
+    title,
+    mode,
+  ])
+  if ('error' in parsed) return parsed
+  ;[id, title, mode] = parsed.data
+
   const supabase = await createClient()
   // `as never` cast: Database['public']['Tables'] entries don't declare
   // `Relationships`, so they don't structurally satisfy postgrest-js's
@@ -369,6 +432,9 @@ export async function duplicateProject(
 }
 
 export async function archiveProject(id: string) {
+  const parsed = parse(idSchema, id)
+  if ('error' in parsed) return parsed
+
   const supabase = await createClient()
   const { error } = await supabase
     .from('projects')
@@ -382,6 +448,9 @@ export async function archiveProject(id: string) {
 }
 
 export async function unarchiveProject(id: string) {
+  const parsed = parse(idSchema, id)
+  if ('error' in parsed) return parsed
+
   const supabase = await createClient()
   const { error } = await supabase
     .from('projects')
@@ -511,6 +580,9 @@ async function removeProjectFiles(supabase: Awaited<ReturnType<typeof createClie
 }
 
 export async function deleteProject(id: string) {
+  const parsed = parse(idSchema, id)
+  if ('error' in parsed) return parsed
+
   const supabase = await createClient()
 
   // Files before the row — after it's gone, the Storage policies no longer

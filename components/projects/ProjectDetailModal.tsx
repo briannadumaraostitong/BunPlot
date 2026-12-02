@@ -47,6 +47,7 @@ import type { ProjectFolder } from '@/types/database'
 import type { ProjectWithCover } from '@/actions/projects'
 import type { ProjectStats } from './ProjectCard'
 
+import { LIMITS } from '@/lib/validation'
 interface ProjectDetailModalProps {
   project: ProjectWithCover
   folders: ProjectFolder[]
@@ -180,6 +181,7 @@ export function ProjectDetailModal({ project, folders, stats, open, onClose, onU
                       <input
                         autoFocus
                         value={title}
+                        maxLength={LIMITS.name}
                         onChange={(e) => setTitle(e.target.value)}
                         onKeyDown={handleTitleKeyDown}
                         onBlur={handleRenameTitle}
@@ -287,6 +289,7 @@ export function ProjectDetailModal({ project, folders, stats, open, onClose, onU
               <Field label="Description" className={MATCH_FRAME}>
                 <Textarea
                   value={description}
+                  maxLength={LIMITS.projectDescription}
                   onChange={(e) => setDescription(e.target.value)}
                   onBlur={saveDescription}
                   placeholder="No description yet"

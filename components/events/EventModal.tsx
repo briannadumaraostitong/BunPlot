@@ -61,6 +61,7 @@ import { cn } from "@/lib/utils";
 import { usePhoneSurface } from "@/hooks/usePhoneSurface";
 import { EDITABLE_TEXT_CLASS } from "@/lib/editableText";
 import { reportResult, settle } from "@/lib/notify";
+import { LIMITS } from "@/lib/validation";
 
 interface EventModalProps {
   event: Event | null;
@@ -542,6 +543,7 @@ function EventForm({
         <div data-slot="event-modal-header" className="border-b border-border px-5 py-3 shrink-0">
           <Input
             value={title}
+            maxLength={LIMITS.name}
             onChange={(e) => setTitle(e.target.value)}
             placeholder="Event title"
             className={cn(EDITABLE_TEXT_CLASS, "font-heading text-lg font-semibold border-none shadow-none -mx-1.5 px-1.5 h-auto focus-visible:ring-0 dark:bg-transparent")}

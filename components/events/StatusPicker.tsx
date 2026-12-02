@@ -18,6 +18,7 @@ import {
 import { settle } from '@/lib/notify'
 import type { Status } from '@/types/database'
 
+import { LIMITS } from '@/lib/validation'
 const FALLBACK_COLOR = '#71717a'
 
 interface StatusPickerProps {
@@ -253,6 +254,7 @@ function StatusRow({
           <input
             autoFocus
             value={name}
+            maxLength={LIMITS.statusName}
             onChange={(e) => setName(e.target.value)}
             onKeyDown={handleKeyDown}
             onBlur={handleRename}

@@ -29,6 +29,7 @@ import { useInlineRename } from '@/hooks/useInlineRename'
 import { DOCUMENT_FONTS, documentFontStack, toDocumentFont, type DocumentFont } from '@/lib/documentFonts'
 import { cn } from '@/lib/utils'
 import type { ToolbarTool } from '@/components/outline/OutlineEditor'
+import { LIMITS } from '@/lib/validation'
 
 // Only shortcuts Tiptap already binds, keyed by toolbar tool id. Written as
 // Tiptap writes them; formatShortcut turns them into ⌘/Ctrl labels.
@@ -172,6 +173,7 @@ export function OutlineMenuBar({
           autoFocus
           aria-label="Document name"
           value={rename.draft}
+          maxLength={LIMITS.name}
           onChange={(e) => rename.setDraft(e.target.value)}
           onKeyDown={rename.onKeyDown}
           onBlur={rename.commit}

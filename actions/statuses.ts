@@ -3,7 +3,16 @@
 import { createClient } from '@/lib/supabase/server'
 import { revalidatePath } from 'next/cache'
 import { LAYER_COLORS } from '@/lib/theme.config'
+import { z } from 'zod'
+import { hexColor, id as idSchema, idList, LIMITS, name as nameSchema, parse } from '@/lib/validation'
 import type { Status } from '@/types/database'
+
+const statusName = nameSchema('Status name', LIMITS.statusName)
+
+const statusUpdate = z.strictObject({
+  name: statusName.optional(),
+  color: hexColor.optional(),
+})
 
 export async function getStatuses(
   projectId: string
@@ -24,6 +33,10 @@ export async function createStatus(
   name: string,
   color?: string
 ): Promise<{ error: string } | Status> {
+  const parsed = parse(z.tuple([idSchema, statusName, hexColor.optional()]), [projectId, name, color])
+  if ('error' in parsed) return parsed
+  ;[projectId, name, color] = parsed.data
+
   const supabase = await createClient()
 
   const { data: existing } = await supabase
@@ -61,6 +74,10 @@ export async function updateStatus(
     color?: string
   }
 ): Promise<{ error: string } | { success: true }> {
+  const parsed = parse(z.tuple([idSchema, idSchema, statusUpdate]), [id, projectId, updates])
+  if ('error' in parsed) return parsed
+  ;[id, projectId, updates] = parsed.data
+
   const supabase = await createClient()
   const { error } = await supabase
     .from('statuses')
@@ -76,6 +93,10 @@ export async function reorderStatuses(
   projectId: string,
   orderedIds: string[]
 ): Promise<{ error: string } | { success: true }> {
+  const parsed = parse(z.tuple([idSchema, idList]), [projectId, orderedIds])
+  if ('error' in parsed) return parsed
+  ;[projectId, orderedIds] = parsed.data
+
   const supabase = await createClient()
   const results = await Promise.all(
     orderedIds.map((id, index) =>
@@ -97,6 +118,10 @@ export async function setDefaultStatus(
   id: string,
   projectId: string
 ): Promise<{ error: string } | { success: true }> {
+  const parsed = parse(z.tuple([idSchema, idSchema]), [id, projectId])
+  if ('error' in parsed) return parsed
+  ;[id, projectId] = parsed.data
+
   const supabase = await createClient()
 
   // Two sequential updates, not one — unsetting and setting in the same
@@ -124,6 +149,10 @@ export async function deleteStatus(
   id: string,
   projectId: string
 ): Promise<{ error: string } | { success: true }> {
+  const parsed = parse(z.tuple([idSchema, idSchema]), [id, projectId])
+  if ('error' in parsed) return parsed
+  ;[id, projectId] = parsed.data
+
   const supabase = await createClient()
 
   const { data: target } = await supabase

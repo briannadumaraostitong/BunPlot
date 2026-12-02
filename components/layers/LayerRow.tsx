@@ -22,6 +22,7 @@ import { playClickSound } from '@/lib/sound'
 import { reportResult, settle } from '@/lib/notify'
 import type { Layer, Event, Chapter, Status } from '@/types/database'
 
+import { LIMITS } from '@/lib/validation'
 const FALLBACK_STATUS_COLOR = '#71717a'
 
 // The hover's colors, shadow and brightness fade at the theme's quick timing
@@ -192,6 +193,7 @@ export function LayerRow({
             <input
               autoFocus
               value={name}
+              maxLength={LIMITS.name}
               onChange={(e) => setName(e.target.value)}
               onKeyDown={handleKeyDown}
               onBlur={handleRename}

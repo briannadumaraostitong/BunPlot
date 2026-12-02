@@ -3,6 +3,8 @@
 import { createClient } from '@/lib/supabase/server'
 import { revalidatePath } from 'next/cache'
 import { listFilesRecursive, removeInBatches } from '@/lib/storage/attachments'
+import { z } from 'zod'
+import { id as idSchema, idList, name as nameSchema, parse } from '@/lib/validation'
 import type { Chapter, ChapterLink } from '@/types/database'
 
 // What to do with a chapter's events when deleting it. Required whenever the
@@ -10,6 +12,19 @@ import type { Chapter, ChapterLink } from '@/types/database'
 export type DeleteChapterEventsAction =
   | { type: 'move'; targetChapterId: string }
   | { type: 'delete' }
+
+const chapterTitle = nameSchema('Chapter title')
+
+const chapterUpdate = z.strictObject({
+  title: chapterTitle.optional(),
+  visible: z.boolean().optional(),
+})
+
+const eventsActionSchema = z.discriminatedUnion(
+  'type',
+  [z.strictObject({ type: z.literal('move'), targetChapterId: idSchema }), z.strictObject({ type: z.literal('delete') })],
+  'Choose whether to move or delete the events first.'
+)
 
 // Removes a deleted chapter's files: its panels' images and sketches (one
 // subfolder per panel) and any images from the old chapter-description editor.
@@ -39,6 +54,10 @@ async function removeChapterFiles(
 }
 
 export async function createChapter(projectId: string, title: string) {
+  const parsed = parse(z.tuple([idSchema, chapterTitle]), [projectId, title])
+  if ('error' in parsed) return parsed
+  ;[projectId, title] = parsed.data
+
   const supabase = await createClient()
 
   const { data: existing } = await supabase
@@ -74,6 +93,10 @@ export async function updateChapter(
     visible: boolean
   }>
 ) {
+  const parsed = parse(z.tuple([idSchema, idSchema, chapterUpdate]), [id, projectId, updates])
+  if ('error' in parsed) return parsed
+  ;[id, projectId, updates] = parsed.data
+
   const supabase = await createClient()
   const { error } = await supabase.from('chapters').update(updates as never).eq('id', id)
   if (error) return { error: error.message }
@@ -86,6 +109,10 @@ export async function deleteChapter(
   projectId: string,
   eventsAction?: DeleteChapterEventsAction
 ): Promise<{ error: string } | { success: true }> {
+  const parsed = parse(z.tuple([idSchema, idSchema, eventsActionSchema.optional()]), [id, projectId, eventsAction])
+  if ('error' in parsed) return parsed
+  ;[id, projectId, eventsAction] = parsed.data
+
   const supabase = await createClient()
 
   // events.chapter_id is ON DELETE SET NULL, so deleting a chapter that still
@@ -183,6 +210,10 @@ export async function deleteChapter(
 }
 
 export async function reorderChapters(projectId: string, orderedIds: string[]) {
+  const parsed = parse(z.tuple([idSchema, idList]), [projectId, orderedIds])
+  if ('error' in parsed) return parsed
+  ;[projectId, orderedIds] = parsed.data
+
   const supabase = await createClient()
   await Promise.all(
     orderedIds.map((id, index) =>
@@ -223,6 +254,10 @@ export async function addChapterLink(
   continuesFromChapterId: string,
   projectId: string
 ) {
+  const parsed = parse(z.tuple([idSchema, idSchema, idSchema]), [chapterId, continuesFromChapterId, projectId])
+  if ('error' in parsed) return parsed
+  ;[chapterId, continuesFromChapterId, projectId] = parsed.data
+
   const supabase = await createClient()
   const { data, error } = await supabase
     .from('chapter_links')
@@ -240,6 +275,10 @@ export async function addChapterLink(
 }
 
 export async function removeChapterLink(linkId: string, projectId: string) {
+  const parsed = parse(z.tuple([idSchema, idSchema]), [linkId, projectId])
+  if ('error' in parsed) return parsed
+  ;[linkId, projectId] = parsed.data
+
   const supabase = await createClient()
   const { error } = await supabase.from('chapter_links').delete().eq('id', linkId)
   if (error) return { error: error.message }

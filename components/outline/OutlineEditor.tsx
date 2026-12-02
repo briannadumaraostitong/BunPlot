@@ -50,6 +50,7 @@ import { LoadError } from '@/components/ui/load-error'
 import { createClient } from '@/lib/supabase/client'
 import { getEditorJson } from '@/lib/editorJson'
 import { dismissError, notifyError, reportResult, settle } from '@/lib/notify'
+import { LIMITS, parse, tiptapDoc } from '@/lib/validation'
 import { ACCEPTED_IMAGE_ACCEPT, checkImageUpload, imageFileName } from '@/lib/imageTypes'
 import { clearBackup, pruneBackups } from '@/lib/editorBackup'
 import { isSigningOut, registerFlusher, trackSave } from '@/lib/saveRegistry'
@@ -120,12 +121,20 @@ function countWords(text: string) {
 // the component unmounting.
 const pendingOutlineSaves = new Map<string, Promise<unknown>>()
 
+// The same check updateOutline makes. Run here first: a request over 1 MB is
+// turned away before the action runs, which would look like a network
+// failure ("will retry automatically") rather than say the outline is too
+// large. The local backup keeps the text either way.
+const outlineContent = tiptapDoc('The outline', LIMITS.outlineDocBytes)
+
 // Local backups around this save are handled by the caller (useEditorBackup's
 // beforeSave/afterSave). `onSaved` runs before the save leaves
 // pendingOutlineSaves, so a document waiting on it (see OutlineDocument) opens
 // with this content.
 function saveOutline(id: string, content: Record<string, unknown>, onSaved: () => void) {
-  const promise = settle(updateOutline(id, content))
+  const checked = parse(outlineContent, content)
+  const request = 'error' in checked ? Promise.resolve(checked as { error: string }) : settle(updateOutline(id, content))
+  const promise = request
     .then((result) => {
       if (!('error' in result)) onSaved()
       return result

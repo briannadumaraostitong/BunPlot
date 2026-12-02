@@ -16,6 +16,7 @@ import { updateProject } from '@/actions/projects'
 import { reportResult, settle } from '@/lib/notify'
 import type { Project, Layer, Event, Chapter, Status } from '@/types/database'
 
+import { LIMITS } from '@/lib/validation'
 interface ProjectViewProps {
   project: Project
   initialLayers: Layer[]
@@ -79,6 +80,7 @@ export function ProjectView({ project, initialLayers, initialEvents, initialChap
             <input
               autoFocus
               value={title}
+              maxLength={LIMITS.name}
               onChange={(e) => setTitle(e.target.value)}
               onKeyDown={handleTitleKeyDown}
               onBlur={handleRenameTitle}

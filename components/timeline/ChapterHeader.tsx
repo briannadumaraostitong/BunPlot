@@ -12,6 +12,7 @@ import { DeleteChapterDialog } from './DeleteChapterDialog'
 import { reportResult, settle } from '@/lib/notify'
 import type { Chapter, Event } from '@/types/database'
 
+import { LIMITS } from '@/lib/validation'
 const DEFAULT_CHAPTER_WIDTH = 220
 // Below md, so the label column doesn't take a third of the screen and a
 // whole chapter fits beside it. Still within the MIN_* limits below.
@@ -341,6 +342,7 @@ function ChapterCell({
         <input
           autoFocus
           value={title}
+          maxLength={LIMITS.name}
           onChange={(e) => setTitle(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === 'Enter') handleRename()

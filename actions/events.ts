@@ -2,21 +2,60 @@
 
 import { createClient } from '@/lib/supabase/server'
 import { revalidatePath } from 'next/cache'
+import { z } from 'zod'
+import {
+  finite,
+  hexColor,
+  id as idSchema,
+  idList,
+  LIMITS,
+  name as nameSchema,
+  parse,
+  text,
+  withSuffix,
+} from '@/lib/validation'
 
 interface CreateEventInput {
   project_id: string
   layer_id: string
   chapter_id?: string | null
   title: string
-  description?: string
   position?: number
   duration?: number
-  color?: string
-  start_date?: string
-  end_date?: string
 }
 
+const eventTitle = nameSchema('Event title')
+
+const eventCreate = z.strictObject({
+  project_id: idSchema,
+  layer_id: idSchema,
+  chapter_id: idSchema.nullable().optional(),
+  title: eventTitle,
+  position: finite.optional(),
+  duration: finite.optional(),
+})
+
+// What the event dialog saves. Description and notes are rich text (HTML),
+// kept exactly as written.
+const eventUpdate = z.object({
+  id: idSchema,
+  projectId: idSchema,
+  updates: z.strictObject({
+    title: eventTitle.optional(),
+    description: text('Description', LIMITS.html).optional(),
+    notes: text('Notes', LIMITS.html).optional(),
+    status_id: idSchema.optional(),
+    layer_id: idSchema.optional(),
+    chapter_id: idSchema.nullable().optional(),
+    color: hexColor.optional(),
+  }),
+})
+
 export async function createEvent(input: CreateEventInput) {
+  const parsed = parse(eventCreate, input)
+  if ('error' in parsed) return parsed
+  input = parsed.data
+
   const supabase = await createClient()
 
   // status_id has no DB default (unlike the deprecated status column), so
@@ -54,19 +93,16 @@ export async function updateEvent(
     title: string
     description: string
     notes: string
-    position: number
-    duration: number
     color: string
     status_id: string
-    tension_level: number
-    word_count: number
-    start_date: string
-    end_date: string
     layer_id: string
     chapter_id: string | null
-    custom_fields: Record<string, unknown>
   }>
 ) {
+  const parsed = parse(eventUpdate, { id, projectId, updates })
+  if ('error' in parsed) return parsed
+  ;({ id, projectId, updates } = parsed.data)
+
   const supabase = await createClient()
   const { error } = await supabase
     .from('events')
@@ -79,6 +115,10 @@ export async function updateEvent(
 }
 
 export async function deleteEvent(id: string, projectId: string) {
+  const parsed = parse(z.tuple([idSchema, idSchema]), [id, projectId])
+  if ('error' in parsed) return parsed
+  ;[id, projectId] = parsed.data
+
   const supabase = await createClient()
   const { error } = await supabase
     .from('events')
@@ -91,6 +131,10 @@ export async function deleteEvent(id: string, projectId: string) {
 }
 
 export async function reorderEvents(projectId: string, orderedIds: string[]) {
+  const parsed = parse(z.tuple([idSchema, idList]), [projectId, orderedIds])
+  if ('error' in parsed) return parsed
+  ;[projectId, orderedIds] = parsed.data
+
   const supabase = await createClient()
   const results = await Promise.all(
     orderedIds.map((id, index) =>
@@ -114,6 +158,10 @@ export async function moveEventToChapter(
   chapterId: string,
   layerId?: string
 ) {
+  const parsed = parse(z.tuple([idSchema, idSchema, idSchema, idSchema.optional()]), [id, projectId, chapterId, layerId])
+  if ('error' in parsed) return parsed
+  ;[id, projectId, chapterId, layerId] = parsed.data
+
   const supabase = await createClient()
   const updates: Record<string, unknown> = { chapter_id: chapterId }
   if (layerId) updates.layer_id = layerId
@@ -129,6 +177,10 @@ export async function moveEventToChapter(
 }
 
 export async function duplicateEvent(eventId: string, projectId: string) {
+  const parsed = parse(z.tuple([idSchema, idSchema]), [eventId, projectId])
+  if ('error' in parsed) return parsed
+  ;[eventId, projectId] = parsed.data
+
   const supabase = await createClient()
 
   const { data: original, error: fetchError } = await supabase
@@ -172,7 +224,8 @@ export async function duplicateEvent(eventId: string, projectId: string) {
       project_id: projectId,
       layer_id: orig.layer_id,
       chapter_id: orig.chapter_id,
-      title: `${orig.title} (Copy)`,
+      // Shortened if need be, so the copy's title stays within the limit.
+      title: withSuffix(orig.title, ' (Copy)', LIMITS.name),
       description: orig.description,
       notes: orig.notes,
       status_id: orig.status_id,

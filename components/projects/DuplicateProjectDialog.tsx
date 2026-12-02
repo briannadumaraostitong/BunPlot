@@ -17,6 +17,7 @@ import { duplicateProject } from '@/actions/projects'
 import { settle } from '@/lib/notify'
 import type { Project } from '@/types/database'
 
+import { LIMITS } from '@/lib/validation'
 interface DuplicateProjectDialogProps {
   project: Project
   open: boolean
@@ -73,6 +74,7 @@ export function DuplicateProjectDialog({ project, open, onOpenChange }: Duplicat
             <Input
               id="dup-title"
               value={title}
+              maxLength={LIMITS.name}
               onChange={(e) => setTitle(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && handleDuplicate()}
               autoFocus

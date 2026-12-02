@@ -3,13 +3,31 @@
 import { createClient } from '@/lib/supabase/server'
 import { revalidatePath } from 'next/cache'
 import { LAYER_COLORS } from '@/lib/theme.config'
+import { z } from 'zod'
+import { hexColor, id as idSchema, idList, layerType, name as nameSchema, parse } from '@/lib/validation'
 import type { LayerType } from '@/types/database'
+
+const layerName = nameSchema('Layer name')
+// Every type but main: a project's one main layer is made with the project
+// (createProject) and can't be deleted, so another is never added.
+const newLayerType = layerType.exclude(['main'], 'Choose a layer type.')
+
+const layerUpdate = z.strictObject({
+  name: layerName.optional(),
+  color: hexColor.optional(),
+  visible: z.boolean().optional(),
+  locked: z.boolean().optional(),
+})
 
 export async function createLayer(
   projectId: string,
   name: string,
   type: LayerType = 'custom'
 ) {
+  const parsed = parse(z.tuple([idSchema, layerName, newLayerType]), [projectId, name, type])
+  if ('error' in parsed) return parsed
+  ;[projectId, name, type] = parsed.data
+
   const supabase = await createClient()
 
   const { data: existing } = await supabase
@@ -50,6 +68,10 @@ export async function updateLayer(
     locked?: boolean
   }
 ) {
+  const parsed = parse(z.tuple([idSchema, idSchema, layerUpdate]), [id, projectId, updates])
+  if ('error' in parsed) return parsed
+  ;[id, projectId, updates] = parsed.data
+
   const supabase = await createClient()
   const { error } = await supabase
     .from('layers')
@@ -62,6 +84,10 @@ export async function updateLayer(
 }
 
 export async function reorderLayers(projectId: string, orderedIds: string[]) {
+  const parsed = parse(z.tuple([idSchema, idList]), [projectId, orderedIds])
+  if ('error' in parsed) return parsed
+  ;[projectId, orderedIds] = parsed.data
+
   const supabase = await createClient()
   const results = await Promise.all(
     orderedIds.map((id, index) =>
@@ -80,6 +106,10 @@ export async function reorderLayers(projectId: string, orderedIds: string[]) {
 }
 
 export async function deleteLayer(id: string, projectId: string) {
+  const parsed = parse(z.tuple([idSchema, idSchema]), [id, projectId])
+  if ('error' in parsed) return parsed
+  ;[id, projectId] = parsed.data
+
   const supabase = await createClient()
   const { error } = await supabase
     .from('layers')

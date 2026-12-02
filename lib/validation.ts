@@ -93,6 +93,28 @@ export const imagePath = (...folders: string[]) => {
   return z.string().regex(pattern, "That image couldn't be saved. Upload it again.")
 }
 
+// Checks an image path being saved: a new one must match the shape (schema,
+// from imagePath); one identical to what's already stored is accepted as it
+// is, since older rows can hold paths made before that shape (a duplicate's
+// shared cover). readStored runs only when the shape doesn't match.
+export async function checkImagePath(
+  path: string,
+  schema: z.ZodType<string>,
+  readStored: () => Promise<string | null | undefined>
+): Promise<Invalid | null> {
+  const checked = parse(schema, path)
+  if (!('error' in checked)) return null
+  return (await readStored()) === path ? null : checked
+}
+
+// Shortens text to fit max characters once suffix is added, cutting whole
+// characters (never half an emoji), as for "<title> (Copy)".
+export function withSuffix(text: string, suffix: string, max: number): string {
+  const chars = Array.from(text)
+  while (chars.length > 0 && chars.join('').length + suffix.length > max) chars.pop()
+  return chars.join('').trimEnd() + suffix
+}
+
 // ── Accounts ────────────────────────────────────────────────
 
 // An email address, trimmed, matched as browsers match type="email" fields

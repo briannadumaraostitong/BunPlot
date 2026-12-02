@@ -9,6 +9,7 @@ import { RenameButton } from '@/components/ui/rename-button'
 import { useIsBelowMd } from '@/hooks/useIsBelowMd'
 import { useInlineRename } from '@/hooks/useInlineRename'
 import type { Outline } from '@/types/database'
+import { LIMITS } from '@/lib/validation'
 
 interface OutlineSidebarProps {
   outlines: Outline[]
@@ -128,6 +129,7 @@ function OutlineRow({
         <input
           autoFocus
           value={rename.draft}
+          maxLength={LIMITS.name}
           onChange={(e) => rename.setDraft(e.target.value)}
           onKeyDown={rename.onKeyDown}
           onBlur={rename.commit}

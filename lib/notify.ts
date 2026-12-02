@@ -48,8 +48,13 @@ export function reportResult<T>(
 ): result is Exclude<T, { error: string }> {
   if (typeof result === 'object' && result !== null && 'error' in result) {
     const { error, invalid } = result as { error: unknown; invalid?: unknown }
-    const shown = invalid === true && typeof error === 'string' ? error : message
-    notifyError(shown, error, options)
+    if (invalid === true && typeof error === 'string') {
+      // Something the writer typed (too long, empty), not a fault: the toast
+      // only, no console.error (which Next's dev overlay reports as an error).
+      notifyError(error, undefined, options)
+    } else {
+      notifyError(message, error, options)
+    }
     return false
   }
   return true

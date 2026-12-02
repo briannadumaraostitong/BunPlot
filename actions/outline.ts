@@ -2,7 +2,14 @@
 
 import { createClient } from '@/lib/supabase/server'
 import { revalidatePath } from 'next/cache'
+import { z } from 'zod'
+import { id as idSchema, LIMITS, name as nameSchema, parse, tiptapDoc } from '@/lib/validation'
 import type { Outline } from '@/types/database'
+
+const outlineName = nameSchema('Outline name')
+// The editor checks the same limit before sending (OutlineEditor's
+// saveOutline), since a request over 1 MB never reaches this action.
+const outlineContent = tiptapDoc('The outline', LIMITS.outlineDocBytes)
 
 export async function getOutlines(projectId: string): Promise<{ error: string } | Outline[]> {
   const supabase = await createClient()
@@ -33,6 +40,10 @@ export async function createOutline(
   projectId: string,
   name: string
 ): Promise<Outline | { error: string }> {
+  const parsed = parse(z.tuple([idSchema, outlineName]), [projectId, name])
+  if ('error' in parsed) return parsed
+  ;[projectId, name] = parsed.data
+
   const supabase = await createClient()
 
   const { data: existing } = await supabase
@@ -64,6 +75,10 @@ export async function updateOutline(
   id: string,
   content: Record<string, unknown>
 ): Promise<{ error: string } | { success: true; updated_at: string | null }> {
+  const parsed = parse(z.tuple([idSchema, outlineContent]), [id, content])
+  if ('error' in parsed) return parsed
+  ;[id, content] = parsed.data
+
   const supabase = await createClient()
 
   const { data, error } = await supabase
@@ -87,6 +102,10 @@ export async function renameOutline(
   id: string,
   name: string
 ): Promise<{ error: string } | { success: true }> {
+  const parsed = parse(z.tuple([idSchema, outlineName]), [id, name])
+  if ('error' in parsed) return parsed
+  ;[id, name] = parsed.data
+
   const supabase = await createClient()
 
   const { error } = await supabase
@@ -106,6 +125,10 @@ export async function deleteOutline(
   id: string,
   projectId: string
 ): Promise<{ error: string } | { success: true }> {
+  const parsed = parse(z.tuple([idSchema, idSchema]), [id, projectId])
+  if ('error' in parsed) return parsed
+  ;[id, projectId] = parsed.data
+
   const supabase = await createClient()
 
   const { error } = await supabase

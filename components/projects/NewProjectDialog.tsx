@@ -23,6 +23,7 @@ import { ACCEPTED_IMAGE_ACCEPT, checkImageUpload, imageFileName } from '@/lib/im
 import { pickExampleTitle } from '@/lib/exampleProjectTitles'
 import { useTypeIn } from '@/hooks/useTypeIn'
 
+import { LIMITS } from '@/lib/validation'
 interface NewProjectDialogProps {
   trigger?: string
 }
@@ -172,6 +173,7 @@ export function NewProjectDialog({ trigger }: NewProjectDialogProps) {
                 id="proj-title"
                 placeholder="My Novel"
                 value={title}
+                maxLength={LIMITS.name}
                 onChange={(e) => setTitle(e.target.value)}
                 // The user's own input stops the typing at once, and wins:
                 // the whole name is selected, so a key or a paste replaces it.
@@ -213,6 +215,7 @@ export function NewProjectDialog({ trigger }: NewProjectDialogProps) {
               placeholder="A brief description..."
               rows={3}
               value={description}
+              maxLength={LIMITS.projectDescription}
               onChange={(e) => setDescription(e.target.value)}
             />
           </div>
