@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { updateProfile } from '@/actions/profile'
 import { settle } from '@/lib/notify'
+import { LIMITS } from '@/lib/validation'
 import type { Profile } from '@/types/database'
 
 interface ProfileFormProps {
@@ -68,6 +69,7 @@ export function ProfileForm({ profile, email }: ProfileFormProps) {
             id="display-name"
             className="bg-background max-w-xs"
             placeholder="Your name"
+            maxLength={LIMITS.displayName}
             value={displayName}
             onChange={(e) => {
               setDisplayName(e.target.value)

@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { safeRedirectPath } from '@/lib/safeRedirect'
 import { EMAIL_LINKS, emailLinkType, type EmailLinkError } from '@/lib/emailLinks'
+import { emailLinkToken, parse } from '@/lib/validation'
 
 // The Continue button on /confirm (lib/emailLinks.ts) posts here: verify the
 // email's token, which signs the visitor in (the session cookies are set on
@@ -27,10 +28,13 @@ export async function POST(request: Request) {
     return NextResponse.redirect(url, 303)
   }
 
-  if (!type || typeof tokenHash !== 'string' || tokenHash.length === 0) return back('invalid')
+  // The token's shape only (letters, digits, _ and -): Supabase checks the
+  // token itself.
+  const token = parse(emailLinkToken, tokenHash)
+  if (!type || 'error' in token) return back('invalid')
 
   const supabase = await createClient()
-  const { error } = await supabase.auth.verifyOtp({ type, token_hash: tokenHash })
+  const { error } = await supabase.auth.verifyOtp({ type, token_hash: token.data })
   if (error) {
     console.error('Email link verification error:', error.message)
     return back('expired')

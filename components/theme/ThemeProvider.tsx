@@ -15,6 +15,7 @@ import {
 import { createClient } from '@/lib/supabase/client'
 import { isAuthSessionMissingError } from '@supabase/supabase-js'
 import { notifyError } from '@/lib/notify'
+import { parse, themeSetting } from '@/lib/validation'
 
 // Toast only, one id however often the theme is toggled. The theme is
 // already applied and kept in localStorage; a failed save only means other
@@ -92,6 +93,12 @@ export function ThemeProvider({
   // successful one clears it); signed out, there's nothing to save to and the
   // marker is left as it is. `quiet` skips the toast, for the retry on load.
   const saveToProfile = useCallback(async (setting: ThemeSetting, quiet = false) => {
+    // Only System or a current theme is ever saved; anything else would be a
+    // bug here, not the visitor's doing, so it's logged rather than shown.
+    if ('error' in parse(themeSetting, setting)) {
+      console.error('Theme not saved, unknown setting:', setting)
+      return
+    }
     // supabase-js returns { error } rather than throwing, so no settle here.
     const { data: { user }, error: userError } = await supabase.auth.getUser()
     if (!user) {

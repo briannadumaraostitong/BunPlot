@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { IMAGE_EXTENSIONS } from '@/lib/imageTypes'
+import { THEME_SETTINGS, type ThemeSetting } from '@/lib/themes'
 import type { AppMode, LayerType, PlaceType, RelationshipType } from '@/types/database'
 
 // Input checks for the server actions. Server actions are public endpoints:
@@ -91,6 +92,29 @@ export const imagePath = (...folders: string[]) => {
   const pattern = new RegExp(`^${prefix}/${UUID_PATTERN}\\.(${IMAGE_EXTENSIONS.join('|')})$`, 'i')
   return z.string().regex(pattern, "That image couldn't be saved. Upload it again.")
 }
+
+// ── Accounts ────────────────────────────────────────────────
+
+// An email address, trimmed, matched as browsers match type="email" fields
+// (the forms' inputs already require it), so no address that works today is
+// turned down.
+export const email = z
+  .string()
+  .trim()
+  .min(1, 'Enter your email address.')
+  .max(LIMITS.email, `Email is too long (max ${LIMITS.email} characters).`)
+  .pipe(z.email({ pattern: z.regexes.html5Email, error: 'Enter a valid email address.' }))
+
+// An email link's token_hash (lib/emailLinks.ts). Seen on a real reset link
+// (2026-11-24): "pkce_" and 56 hex characters. Kept to that alphabet rather
+// than that exact shape, so other link types and future formats still work.
+export const emailLinkToken = z.string('That link is incomplete.').regex(/^[A-Za-z0-9_-]{1,200}$/, 'That link is incomplete.')
+
+// A theme setting to save: System ('sync') or one of the themes
+// (lib/themes.ts THEME_SETTINGS, so a new theme is allowed as soon as it's
+// added). Removed themes are mapped when read (normalizeThemeSetting), so
+// they're never saved.
+export const themeSetting = z.enum(THEME_SETTINGS as [ThemeSetting, ...ThemeSetting[]], 'Choose a theme.')
 
 // ── Enums ───────────────────────────────────────────────────
 

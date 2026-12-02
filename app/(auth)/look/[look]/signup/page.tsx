@@ -12,6 +12,10 @@ import { AuthShell, AUTH_LABEL, useAuthLook, useAuthTurnstileTheme } from '@/com
 import { isCaptchaError, TURNSTILE_FAILED, useTurnstile } from '@/components/auth/Turnstile'
 import { emailLinkReturn } from '@/lib/emailLinks'
 import { PASSWORD_HINT, passwordProblem } from '@/lib/passwords'
+import { email as emailSchema, LIMITS, name as nameSchema, parse } from '@/lib/validation'
+
+// Required, as the field always has been; Settings can clear it later.
+const displayNameSchema = nameSchema('Display name', LIMITS.displayName)
 
 export default function SignupPage() {
   const supabase = createClient()
@@ -27,6 +31,16 @@ export default function SignupPage() {
 
   async function handleSignup(e: React.FormEvent) {
     e.preventDefault()
+    const name = parse(displayNameSchema, displayName)
+    if ('error' in name) {
+      setError(name.error)
+      return
+    }
+    const address = parse(emailSchema, email)
+    if ('error' in address) {
+      setError(address.error)
+      return
+    }
     const problem = passwordProblem(password)
     if (problem) {
       setError(problem)
@@ -44,10 +58,10 @@ export default function SignupPage() {
     }
 
     const { error } = await supabase.auth.signUp({
-      email,
+      email: address.data,
       password,
       options: {
-        data: { full_name: displayName },
+        data: { full_name: name.data },
         // The confirmation email's link is built on this (lib/emailLinks.ts).
         emailRedirectTo: emailLinkReturn(location.origin),
         captchaToken: captcha.token,
@@ -111,6 +125,7 @@ export default function SignupPage() {
             value={displayName}
             onChange={(e) => setDisplayName(e.target.value)}
             required
+            maxLength={LIMITS.displayName}
             className="bg-background dark:bg-background"
           />
         </div>
@@ -126,6 +141,7 @@ export default function SignupPage() {
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             required
+            maxLength={LIMITS.email}
             className="bg-background dark:bg-background"
           />
         </div>

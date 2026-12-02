@@ -1,7 +1,16 @@
+import { LIMITS } from '@/lib/validation'
+
 // Password rules shared by sign up, reset and change. Supabase enforces the
 // same minimum (Authentication → Providers → Email → minimum length), so keep
-// the two in step.
+// the two in step. Only new passwords are checked: logging in (and Settings'
+// check of the current password) takes any non-empty password, since older
+// accounts can have ones set before these rules.
 export const MIN_PASSWORD_LENGTH = 10
+
+// bcrypt, which stores Supabase's passwords, reads only the first 72 bytes,
+// so a longer password would be cut short without a word. Bytes, not
+// characters: an accented letter takes 2, an emoji 4.
+export const MAX_PASSWORD_BYTES = LIMITS.passwordBytes
 
 export const PASSWORD_HINT = `At least ${MIN_PASSWORD_LENGTH} characters`
 
@@ -9,6 +18,9 @@ export const PASSWORD_HINT = `At least ${MIN_PASSWORD_LENGTH} characters`
 // confirmation: the repeat field, when the form has one.
 export function passwordProblem(password: string, confirmation?: string): string | null {
   if (password.length < MIN_PASSWORD_LENGTH) return `Use at least ${MIN_PASSWORD_LENGTH} characters.`
+  if (new TextEncoder().encode(password).length > MAX_PASSWORD_BYTES) {
+    return `Password is too long (max ${MAX_PASSWORD_BYTES} bytes; emoji and accented letters count as more than one).`
+  }
   if (confirmation !== undefined && confirmation !== password) return "The passwords don't match."
   return null
 }

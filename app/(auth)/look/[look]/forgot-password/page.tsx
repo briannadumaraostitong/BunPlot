@@ -10,6 +10,7 @@ import { Label } from '@/components/ui/label'
 import { AuthShell, AUTH_LABEL, useAuthLook, useAuthTurnstileTheme } from '@/components/auth/AuthShell'
 import { isCaptchaError, TURNSTILE_FAILED, useTurnstile } from '@/components/auth/Turnstile'
 import { emailLinkReturn } from '@/lib/emailLinks'
+import { email as emailSchema, LIMITS, parse } from '@/lib/validation'
 
 // Asks Supabase to email a password reset link (supabase/email-templates/
 // reset-password.html), which opens /confirm and then /reset-password. The
@@ -76,7 +77,12 @@ export default function ForgotPasswordPage() {
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
-    void send(email.trim())
+    const address = parse(emailSchema, email)
+    if ('error' in address) {
+      setError(address.error)
+      return
+    }
+    void send(address.data)
   }
 
   const backToLogin = (
@@ -134,6 +140,7 @@ export default function ForgotPasswordPage() {
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             required
+            maxLength={LIMITS.email}
             autoComplete="email"
             className="bg-background dark:bg-background"
           />

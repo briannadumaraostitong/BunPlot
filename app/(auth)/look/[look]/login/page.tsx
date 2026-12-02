@@ -14,6 +14,7 @@ import { isCaptchaError, TURNSTILE_FAILED, useTurnstile } from '@/components/aut
 import { useTheme } from '@/components/theme/ThemeProvider'
 import { normalizeThemeSetting } from '@/lib/themes'
 import { safeRedirectPath } from '@/lib/safeRedirect'
+import { email as emailSchema, LIMITS, parse } from '@/lib/validation'
 
 function LoginForm() {
   const router = useRouter()
@@ -30,6 +31,17 @@ function LoginForm() {
 
   async function handleLogin(e: React.FormEvent) {
     e.preventDefault()
+    // Only the email's shape: any non-empty password is tried, since older
+    // accounts can have passwords set before the current rules.
+    const address = parse(emailSchema, email)
+    if ('error' in address) {
+      setError(address.error)
+      return
+    }
+    if (!password) {
+      setError('Enter your password.')
+      return
+    }
     setLoading(true)
     setError(null)
 
@@ -42,7 +54,7 @@ function LoginForm() {
     }
 
     const { data, error } = await supabase.auth.signInWithPassword({
-      email,
+      email: address.data,
       password,
       options: { captchaToken: captcha.token },
     })
@@ -83,6 +95,7 @@ function LoginForm() {
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           required
+          maxLength={LIMITS.email}
           autoComplete="email"
           className="bg-background dark:bg-background"
         />
