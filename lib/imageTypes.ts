@@ -17,6 +17,10 @@ const EXTENSION_BY_TYPE: Record<string, string> = {
   'image/webp': 'webp',
 }
 
+// The extensions imageFileName gives, for checking stored paths
+// (lib/validation.ts imagePath).
+export const IMAGE_EXTENSIONS = Object.values(EXTENSION_BY_TYPE)
+
 // Why an image can't be uploaded, as a sentence to show, or null if it can.
 export function checkImageUpload(file: Blob): string | null {
   if (!ACCEPTED_IMAGE_TYPES.includes(file.type)) return 'Use a JPG, PNG, GIF or WebP image.'
