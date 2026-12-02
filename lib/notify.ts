@@ -38,13 +38,18 @@ export function settle<T>(promise: Promise<T>): Promise<T | { error: string }> {
 // returns false; otherwise returns true and narrows result to its success
 // shape, so call sites stay one line:
 //   if (!reportResult(result, "Couldn't delete the place.")) return
+// An input check's message (marked invalid by lib/validation.ts parse) is
+// shown instead of message, since it says what to change; any other error
+// keeps message, so raw database text stays out of the toast.
 export function reportResult<T>(
   result: T,
   message: string,
   options?: NotifyOptions
 ): result is Exclude<T, { error: string }> {
   if (typeof result === 'object' && result !== null && 'error' in result) {
-    notifyError(message, (result as { error: unknown }).error, options)
+    const { error, invalid } = result as { error: unknown; invalid?: unknown }
+    const shown = invalid === true && typeof error === 'string' ? error : message
+    notifyError(shown, error, options)
     return false
   }
   return true

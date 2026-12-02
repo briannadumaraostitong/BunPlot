@@ -63,7 +63,8 @@ export function CommandMenu({ open, onOpenChange }: CommandMenuProps) {
   // another dialog is open, so it never stacks on top of one.
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
-      if (e.key.toLowerCase() !== 'k' || !(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return
+      // Some keydown events carry no key at all (browser autofill fires them).
+      if (!e.key || e.key.toLowerCase() !== 'k' || !(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return
       if (e.isComposing || e.repeat) return
       // While this menu is closed, any open dialog is someone else's.
       if (!open && document.querySelector('[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"]')) return

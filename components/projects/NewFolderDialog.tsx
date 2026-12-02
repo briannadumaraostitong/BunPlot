@@ -44,7 +44,14 @@ export function NewFolderDialog() {
   }
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next)
+        // Reopening starts without the previous attempt's error.
+        if (next) setError(null)
+      }}
+    >
       <DialogTrigger asChild>
         <Button variant="outline" size="sm">
           <FolderPlus className="h-4 w-4 mr-1.5" />
@@ -67,7 +74,11 @@ export function NewFolderDialog() {
               id="folder-name"
               placeholder="Series 1"
               value={name}
-              onChange={(e) => setName(e.target.value)}
+              onChange={(e) => {
+                setName(e.target.value)
+                // The last attempt's error no longer applies to the new name.
+                setError(null)
+              }}
               onKeyDown={(e) => e.key === 'Enter' && handleCreate()}
               autoFocus
             />

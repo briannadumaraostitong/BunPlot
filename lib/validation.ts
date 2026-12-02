@@ -130,15 +130,20 @@ export const placeType = enumOf<PlaceType>(
 
 // ── Parsing ─────────────────────────────────────────────────
 
-export type Invalid = { error: string }
+// invalid: the error is one of these messages, written to be shown as it is
+// (reportResult in lib/notify.ts puts it in the toast), unlike a database
+// error's raw text.
+export type Invalid = { error: string; invalid: true }
 
-// The parsed (trimmed) value, or { error } with the first problem's message,
-// ready for an action to return as it is.
+// The parsed (trimmed) value, or { error, invalid } with the first problem's
+// message, ready for an action to return as it is.
 export function parse<S extends z.ZodType>(schema: S, input: unknown): { data: z.output<S> } | Invalid {
   const result = schema.safeParse(input)
   if (result.success) return { data: result.data }
   const issue = result.error.issues[0]
   // Unknown fields in an update come from code, not from the writer.
-  if (issue?.code === 'unrecognized_keys') return { error: "That change couldn't be saved. Reload the page and try again." }
-  return { error: issue?.message ?? "That change couldn't be saved." }
+  if (issue?.code === 'unrecognized_keys') {
+    return { error: "That change couldn't be saved. Reload the page and try again.", invalid: true }
+  }
+  return { error: issue?.message ?? "That change couldn't be saved.", invalid: true }
 }
