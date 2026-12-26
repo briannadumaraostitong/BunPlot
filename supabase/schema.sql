@@ -31,7 +31,9 @@ BEGIN
   INSERT INTO public.profiles (id, display_name, avatar_url)
   VALUES (
     NEW.id,
-    COALESCE(NEW.raw_user_meta_data->>'full_name', split_part(NEW.email, '@', 1)),
+    -- Cut to 80 characters (profiles_display_name_length), so a long name
+    -- from a direct sign-up call is shortened instead of failing the sign-up.
+    left(COALESCE(NEW.raw_user_meta_data->>'full_name', split_part(NEW.email, '@', 1)), 80),
     NEW.raw_user_meta_data->>'avatar_url'
   );
   RETURN NEW;
@@ -321,6 +323,77 @@ CREATE TABLE panels (
   created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- LENGTH AND SIZE LIMITS
+-- The same limits the server actions check (LIMITS in lib/validation.ts),
+-- held here too so they apply to writes that don't come through the app (a
+-- direct call to the Data API with a user's own session). Keep the two in
+-- step. Where SQL can't measure exactly as the app does, the rule here is
+-- looser, never stricter, so nothing the app accepts is turned away:
+-- char_length counts an emoji as 1 where the app counts 2; btrim strips only
+-- spaces where the app's trim strips all whitespace; and documents are
+-- measured as jsonb's text, which adds a space after every ':' and ',', so
+-- their byte limits are 1.5 times the app's (900 KB -> 1,382,400 bytes for
+-- outlines, 200 KB -> 307,200 for place documents). Nulls pass, as in the
+-- app. Colors are the picker's #rrggbb. Image paths aren't checked: older
+-- rows keep paths from before random file names.
+ALTER TABLE projects
+  ADD CONSTRAINT projects_title_not_blank CHECK (btrim(title) <> ''),
+  ADD CONSTRAINT projects_title_length CHECK (char_length(title) <= 200),
+  ADD CONSTRAINT projects_description_length CHECK (char_length(description) <= 2000);
+ALTER TABLE chapters
+  ADD CONSTRAINT chapters_title_not_blank CHECK (btrim(title) <> ''),
+  ADD CONSTRAINT chapters_title_length CHECK (char_length(title) <= 200);
+ALTER TABLE events
+  ADD CONSTRAINT events_title_not_blank CHECK (btrim(title) <> ''),
+  ADD CONSTRAINT events_title_length CHECK (char_length(title) <= 200),
+  ADD CONSTRAINT events_description_length CHECK (char_length(description) <= 200000),
+  ADD CONSTRAINT events_notes_length CHECK (char_length(notes) <= 200000),
+  ADD CONSTRAINT events_color_hex CHECK (color ~* '^#[0-9a-f]{6}$');
+ALTER TABLE layers
+  ADD CONSTRAINT layers_name_not_blank CHECK (btrim(name) <> ''),
+  ADD CONSTRAINT layers_name_length CHECK (char_length(name) <= 200),
+  ADD CONSTRAINT layers_color_hex CHECK (color ~* '^#[0-9a-f]{6}$');
+ALTER TABLE outlines
+  ADD CONSTRAINT outlines_name_not_blank CHECK (btrim(name) <> ''),
+  ADD CONSTRAINT outlines_name_length CHECK (char_length(name) <= 200),
+  ADD CONSTRAINT outlines_content_object CHECK (jsonb_typeof(content) = 'object'),
+  ADD CONSTRAINT outlines_content_size CHECK (octet_length(content::text) <= 1382400);
+ALTER TABLE characters
+  ADD CONSTRAINT characters_name_not_blank CHECK (btrim(name) <> ''),
+  ADD CONSTRAINT characters_name_length CHECK (char_length(name) <= 200),
+  ADD CONSTRAINT characters_description_length CHECK (char_length(description) <= 200000),
+  ADD CONSTRAINT characters_notes_length CHECK (char_length(notes) <= 200000),
+  ADD CONSTRAINT characters_role_length CHECK (char_length(role) <= 100),
+  ADD CONSTRAINT characters_color_hex CHECK (color ~* '^#[0-9a-f]{6}$');
+ALTER TABLE places
+  ADD CONSTRAINT places_name_not_blank CHECK (btrim(name) <> ''),
+  ADD CONSTRAINT places_name_length CHECK (char_length(name) <= 200),
+  ADD CONSTRAINT places_description_object CHECK (jsonb_typeof(description) = 'object'),
+  ADD CONSTRAINT places_description_size CHECK (octet_length(description::text) <= 307200),
+  ADD CONSTRAINT places_notes_object CHECK (jsonb_typeof(notes) = 'object'),
+  ADD CONSTRAINT places_notes_size CHECK (octet_length(notes::text) <= 307200),
+  ADD CONSTRAINT places_color_hex CHECK (color ~* '^#[0-9a-f]{6}$');
+ALTER TABLE family_trees
+  ADD CONSTRAINT family_trees_name_not_blank CHECK (btrim(name) <> ''),
+  ADD CONSTRAINT family_trees_name_length CHECK (char_length(name) <= 200);
+ALTER TABLE project_folders
+  ADD CONSTRAINT project_folders_name_not_blank CHECK (btrim(name) <> ''),
+  ADD CONSTRAINT project_folders_name_length CHECK (char_length(name) <= 100);
+ALTER TABLE statuses
+  ADD CONSTRAINT statuses_name_not_blank CHECK (btrim(name) <> ''),
+  ADD CONSTRAINT statuses_name_length CHECK (char_length(name) <= 50),
+  ADD CONSTRAINT statuses_color_hex CHECK (color ~* '^#[0-9a-f]{6}$');
+ALTER TABLE profiles
+  ADD CONSTRAINT profiles_display_name_length CHECK (char_length(display_name) <= 80),
+  ADD CONSTRAINT profiles_sound_volume_range CHECK (sound_volume BETWEEN 0 AND 100);
+ALTER TABLE character_relationships
+  ADD CONSTRAINT character_relationships_relationship_label_length CHECK (char_length(relationship_label) <= 100);
+ALTER TABLE panels
+  ADD CONSTRAINT panels_caption_length CHECK (char_length(caption) <= 500);
+ALTER TABLE family_tree_members
+  ADD CONSTRAINT family_tree_members_x_range CHECK (x BETWEEN -100000 AND 100000),
+  ADD CONSTRAINT family_tree_members_y_range CHECK (y BETWEEN -100000 AND 100000);
 
 -- INDEXES
 CREATE INDEX idx_projects_owner     ON projects(owner_id);
@@ -974,31 +1047,33 @@ RETURNS TABLE (
   project_title TEXT
 )
 LANGUAGE sql SECURITY INVOKER SET search_path = public, extensions AS $$
-  SELECT 'character', c.id, c.name, similarity(c.name, p_query) AS rank, c.project_id, p.title
+  -- The query is cut at 200 characters (LIMITS.search in lib/validation.ts),
+  -- as the app already does, so a direct call can't send a longer one.
+  SELECT 'character', c.id, c.name, similarity(c.name, left(p_query, 200)) AS rank, c.project_id, p.title
   FROM characters c JOIN projects p ON p.id = c.project_id
   WHERE (p_project_id IS NULL OR c.project_id = p_project_id)
-    AND c.name ILIKE '%' || p_query || '%'
+    AND c.name ILIKE '%' || left(p_query, 200) || '%'
 
   UNION ALL
 
-  SELECT 'event', e.id, e.title, similarity(e.title, p_query) AS rank, e.project_id, p.title
+  SELECT 'event', e.id, e.title, similarity(e.title, left(p_query, 200)) AS rank, e.project_id, p.title
   FROM events e JOIN projects p ON p.id = e.project_id
   WHERE (p_project_id IS NULL OR e.project_id = p_project_id)
-    AND e.title ILIKE '%' || p_query || '%'
+    AND e.title ILIKE '%' || left(p_query, 200) || '%'
 
   UNION ALL
 
-  SELECT 'place', pl.id, pl.name, similarity(pl.name, p_query) AS rank, pl.project_id, p.title
+  SELECT 'place', pl.id, pl.name, similarity(pl.name, left(p_query, 200)) AS rank, pl.project_id, p.title
   FROM places pl JOIN projects p ON p.id = pl.project_id
   WHERE (p_project_id IS NULL OR pl.project_id = p_project_id)
-    AND pl.name ILIKE '%' || p_query || '%'
+    AND pl.name ILIKE '%' || left(p_query, 200) || '%'
 
   UNION ALL
 
-  SELECT 'chapter', ch.id, ch.title, similarity(ch.title, p_query) AS rank, ch.project_id, p.title
+  SELECT 'chapter', ch.id, ch.title, similarity(ch.title, left(p_query, 200)) AS rank, ch.project_id, p.title
   FROM chapters ch JOIN projects p ON p.id = ch.project_id
   WHERE (p_project_id IS NULL OR ch.project_id = p_project_id)
-    AND ch.title ILIKE '%' || p_query || '%'
+    AND ch.title ILIKE '%' || left(p_query, 200) || '%'
 
   ORDER BY rank DESC
   LIMIT 50;
