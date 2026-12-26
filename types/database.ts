@@ -147,6 +147,8 @@ export interface Character {
   custom_fields: Record<string, unknown>
   created_at: string
   updated_at: string
+  // Among siblings, 1 = oldest; null = not set.
+  birth_order: number | null
 }
 
 export interface Place {
