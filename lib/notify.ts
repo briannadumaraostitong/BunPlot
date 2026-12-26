@@ -44,7 +44,8 @@ function checkViolationMessage(error: unknown): string | null {
   const name = /violates check constraint "([^"]+)"/.exec(error)?.[1]
   if (!name) return null
   if (name.endsWith('_not_blank')) return "That can't be empty."
-  if (/_(length|size|range)$/.test(name)) return "That's too long to save."
+  if (/_(length|size)$/.test(name)) return "That's too long to save."
+  if (name.endsWith('_range')) return 'That number is out of range.'
   return null
 }
 

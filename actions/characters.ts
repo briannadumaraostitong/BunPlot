@@ -5,6 +5,7 @@ import { revalidatePath } from 'next/cache'
 import { LAYER_COLORS } from '@/lib/theme.config'
 import { z } from 'zod'
 import {
+  birthOrder as birthOrderSchema,
   finite,
   hexColor,
   id as idSchema,
@@ -36,6 +37,8 @@ const characterUpdate = z.strictObject({
   color: hexColor.optional(),
   description: text('Description', LIMITS.html).nullable().optional(),
   notes: text('Notes', LIMITS.html).nullable().optional(),
+  // Null clears it.
+  birth_order: birthOrderSchema.nullable().optional(),
 })
 
 // Project, the two characters, the type, and the optional label.
@@ -98,6 +101,7 @@ export async function updateCharacter(
     color: string
     description: string | null
     notes: string | null
+    birth_order: number | null
   }>
 ) {
   const parsed = parse(z.tuple([idSchema, idSchema, characterUpdate]), [id, projectId, updates])

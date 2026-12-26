@@ -6,8 +6,8 @@ import { cn } from '@/lib/utils'
 import { EDITABLE_TEXT_CLASS } from '@/lib/editableText'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
-import { updateCharacter } from '@/actions/characters'
-import { reportResult, settle } from '@/lib/notify'
+import { deleteRelationship, updateCharacter } from '@/actions/characters'
+import { notifyError, reportResult, settle } from '@/lib/notify'
 import { getInitials } from './CharacterRow'
 import { initialsInk, sealShare } from '@/lib/initialsInk'
 import { ThemeFrame, ThemeFrameSlot } from '@/components/hud/ThemeFrame'
@@ -35,6 +35,7 @@ interface CharacterDetailPanelProps {
   onSelectRelated: (id: string) => void
   onStartConnect: () => void
   onCancelConnect: () => void
+  onRelationshipDeleted: (id: string) => void
 }
 
 function describeRelationship(rel: CharacterRelationship, currentId: string) {
@@ -79,6 +80,7 @@ export function CharacterDetailPanel({
   onSelectRelated,
   onStartConnect,
   onCancelConnect,
+  onRelationshipDeleted,
 }: CharacterDetailPanelProps) {
   // A bottom drawer below md, chosen when it opens and kept until it closes
   // (usePhoneSurface); the side panel from md up.
@@ -121,6 +123,7 @@ export function CharacterDetailPanel({
             onSelectRelated={onSelectRelated}
             onStartConnect={onStartConnect}
             onCancelConnect={onCancelConnect}
+            onRelationshipDeleted={onRelationshipDeleted}
           />
         )}
       </PhoneSheet>
@@ -146,6 +149,7 @@ export function CharacterDetailPanel({
           onSelectRelated={onSelectRelated}
           onStartConnect={onStartConnect}
           onCancelConnect={onCancelConnect}
+          onRelationshipDeleted={onRelationshipDeleted}
         />
       )}
     </div>
@@ -163,6 +167,7 @@ function CharacterDetailContent({
   onSelectRelated,
   onStartConnect,
   onCancelConnect,
+  onRelationshipDeleted,
 }: {
   character: Character
   characters: Character[]
@@ -176,15 +181,23 @@ function CharacterDetailContent({
   onSelectRelated: (id: string) => void
   onStartConnect: () => void
   onCancelConnect: () => void
+  onRelationshipDeleted: (id: string) => void
 }) {
   const [name, setName] = useState(character.name)
   const [role, setRole] = useState(character.role ?? '')
+  const [birthOrder, setBirthOrder] = useState(character.birth_order?.toString() ?? '')
   const [description, setDescription] = useState(character.description ?? '')
   const [notes, setNotes] = useState(character.notes ?? '')
   const colorInputRef = useRef<HTMLInputElement>(null)
 
   async function saveField(
-    updates: Partial<{ name: string; role: string | null; description: string | null; notes: string | null }>
+    updates: Partial<{
+      name: string
+      role: string | null
+      birth_order: number | null
+      description: string | null
+      notes: string | null
+    }>
   ) {
     onUpdated(character.id, updates)
     const result = await settle(updateCharacter(character.id, character.project_id, updates))
@@ -195,6 +208,26 @@ function CharacterDetailContent({
     onUpdated(character.id, { color })
     const result = await settle(updateCharacter(character.id, character.project_id, { color }))
     reportResult(result, "Couldn't change the character color.")
+  }
+
+  // Empty clears it. Checked here too, so a bad number never shows on the
+  // canvas before the server turns it down.
+  function commitBirthOrder() {
+    const trimmed = birthOrder.trim()
+    const value = trimmed === '' ? null : Number(trimmed)
+    if (value === character.birth_order) return
+    if (value !== null && !(Number.isInteger(value) && value >= 1 && value <= LIMITS.birthOrder)) {
+      notifyError(`Birth order must be between 1 and ${LIMITS.birthOrder}.`)
+      setBirthOrder(character.birth_order?.toString() ?? '')
+      return
+    }
+    saveField({ birth_order: value })
+  }
+
+  // Like the canvas tag's ✕: gone from the list only once the delete succeeds.
+  async function handleDeleteRelationship(id: string) {
+    const result = await settle(deleteRelationship(id, character.project_id))
+    if (reportResult(result, "Couldn't delete the relationship.")) onRelationshipDeleted(id)
   }
 
   const characterRelationships = relationships.filter(
@@ -305,6 +338,21 @@ function CharacterDetailContent({
           />
         </Field>
 
+        <Field label="Birth order">
+          <input
+            type="number"
+            inputMode="numeric"
+            min={1}
+            max={LIMITS.birthOrder}
+            step={1}
+            value={birthOrder}
+            onChange={(e) => setBirthOrder(e.target.value)}
+            onBlur={commitBirthOrder}
+            placeholder="1 = oldest of their siblings"
+            className="w-full h-8 text-xs bg-background border border-border rounded-lg px-2.5 outline-none focus:border-primary"
+          />
+        </Field>
+
         <Field label="Description">
           <Textarea
             value={description}
@@ -344,25 +392,38 @@ function CharacterDetailContent({
                 const other = charactersById.get(otherId)
                 if (!other) return null
                 return (
-                  <button
+                  <div
                     key={rel.id}
-                    onClick={() => onSelectRelated(other.id)}
-                    className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 hover:bg-secondary/50 transition-colors text-left"
+                    className="group flex items-center rounded-md hover:bg-secondary/50 transition-colors"
                   >
-                    <div
-                      data-slot="character-avatar"
-                      className="h-6 w-6 shrink-0 rounded-full flex items-center justify-center text-[9px] font-semibold text-white"
-                      style={{ backgroundColor: other.color ?? '#6366F1', '--initials-ink': initialsInk(other.color) } as React.CSSProperties}
+                    <button
+                      onClick={() => onSelectRelated(other.id)}
+                      className="flex min-w-0 flex-1 items-center gap-2 px-2 py-1.5 text-left"
                     >
-                      {getInitials(other.name)}
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <p className="text-xs truncate">{other.name}</p>
-                      <p className="text-[10px] text-muted-foreground truncate capitalize">
-                        {roleLabel}
-                      </p>
-                    </div>
-                  </button>
+                      <div
+                        data-slot="character-avatar"
+                        className="h-6 w-6 shrink-0 rounded-full flex items-center justify-center text-[9px] font-semibold text-white"
+                        style={{ backgroundColor: other.color ?? '#6366F1', '--initials-ink': initialsInk(other.color) } as React.CSSProperties}
+                      >
+                        {getInitials(other.name)}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-xs truncate">{other.name}</p>
+                        <p className="text-[10px] text-muted-foreground truncate capitalize">
+                          {roleLabel}
+                        </p>
+                      </div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteRelationship(rel.id)}
+                      title="Remove relationship"
+                      aria-label={`Remove relationship with ${other.name}`}
+                      className="relative mr-2 shrink-0 text-muted-foreground opacity-100 md:can-hover:opacity-0 md:group-hover:opacity-100 focus-visible:opacity-100 hover:text-destructive transition-opacity after:absolute after:-inset-1.5"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  </div>
                 )
               })}
             </div>

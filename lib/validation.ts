@@ -30,6 +30,8 @@ export const LIMITS = {
   outlineDocBytes: 900 * 1024,
   ids: 500,
   coordinate: 100_000,
+  // A number, not characters: the highest birth order (1 = oldest).
+  birthOrder: 999,
   search: 200,
   email: 254,
   passwordBytes: 72,
@@ -66,6 +68,13 @@ export const hexColor = z.string().regex(/^#[0-9a-f]{6}$/i, 'Choose a color from
 
 // z.number() already turns down NaN and Infinity.
 export const finite = z.number('Enter a number.')
+
+// A character's place among their siblings: a whole number, 1 (oldest) to
+// LIMITS.birthOrder, as characters_birth_order_range holds it.
+export const birthOrder = z
+  .int('Birth order must be a whole number.')
+  .min(1, `Birth order must be between 1 and ${LIMITS.birthOrder}.`)
+  .max(LIMITS.birthOrder, `Birth order must be between 1 and ${LIMITS.birthOrder}.`)
 
 // A Tiptap document ({ type: 'doc', … }), or {} for one never edited, no
 // larger than maxBytes as stored.

@@ -129,7 +129,10 @@ CREATE TABLE characters (
   notes       TEXT,
   custom_fields JSONB NOT NULL DEFAULT '{}',
   created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  -- Among siblings, 1 = oldest; null = not set (the family tree's Arrange
+  -- puts those after the set ones). Kept last to match where ADD COLUMN puts it.
+  birth_order INTEGER
 );
 
 -- PLACES
@@ -365,7 +368,8 @@ ALTER TABLE characters
   ADD CONSTRAINT characters_description_length CHECK (char_length(description) <= 200000),
   ADD CONSTRAINT characters_notes_length CHECK (char_length(notes) <= 200000),
   ADD CONSTRAINT characters_role_length CHECK (char_length(role) <= 100),
-  ADD CONSTRAINT characters_color_hex CHECK (color ~* '^#[0-9a-f]{6}$');
+  ADD CONSTRAINT characters_color_hex CHECK (color ~* '^#[0-9a-f]{6}$'),
+  ADD CONSTRAINT characters_birth_order_range CHECK (birth_order BETWEEN 1 AND 999);
 ALTER TABLE places
   ADD CONSTRAINT places_name_not_blank CHECK (btrim(name) <> ''),
   ADD CONSTRAINT places_name_length CHECK (char_length(name) <= 200),

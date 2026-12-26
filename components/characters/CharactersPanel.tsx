@@ -308,6 +308,7 @@ export function CharactersPanel({ projectId, initialSelectedCharacterId }: Chara
             onSelectRelated={setSelectedCharacterId}
             onStartConnect={handleStartConnect}
             onCancelConnect={handleCancelConnect}
+            onRelationshipDeleted={handleRelationshipDeleted}
           />
         </div>
       </div>
